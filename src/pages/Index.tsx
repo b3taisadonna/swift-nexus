@@ -7,31 +7,35 @@ import { StatusCard } from '@/components/StatusCard';
 import { ServerList } from '@/components/ServerList';
 import { SettingsPanel } from '@/components/SettingsPanel';
 import { OnboardingScreen } from '@/components/OnboardingScreen';
-import { Settings, Map } from 'lucide-react';
+import { ImportTunnelDialog } from '@/components/ImportTunnelDialog';
+import { Settings, List, Plus } from 'lucide-react';
 import networkBg from '@/assets/network-bg.jpg';
 
-type View = 'main' | 'servers' | 'settings';
+type View = 'main' | 'connections' | 'settings';
 
 const Index = () => {
   const [showOnboarding, setShowOnboarding] = useState(true);
   const [currentView, setCurrentView] = useState<View>('main');
-  
+  const [importOpen, setImportOpen] = useState(false);
+
   const {
     status,
-    currentLocation,
-    ipAddress,
-    connectionSpeed,
-    servers,
+    tunnels,
+    activeId,
+    activeTunnel,
+    rx,
+    tx,
+    error,
+    vpnVersion,
     isAutoConnect,
-    protocol,
-    killSwitch,
-    toggle,
+    addTunnel,
+    removeTunnel,
     connect,
-    updateSettings,
+    toggle,
+    setAutoConnect,
   } = useVPN();
 
   useEffect(() => {
-    // Check if user has seen onboarding
     const hasSeenOnboarding = localStorage.getItem('hasSeenOnboarding');
     if (hasSeenOnboarding) {
       setShowOnboarding(false);
@@ -43,8 +47,8 @@ const Index = () => {
     setShowOnboarding(false);
   };
 
-  const handleServerSelect = (serverId: string) => {
-    connect(serverId);
+  const handleConfigSelect = (tunnelId: string) => {
+    void connect(tunnelId);
     setCurrentView('main');
   };
 
@@ -54,20 +58,24 @@ const Index = () => {
 
   const renderCurrentView = () => {
     switch (currentView) {
-      case 'servers':
+      case 'connections':
         return (
           <ServerList
-            servers={servers}
-            currentLocation={currentLocation}
-            onSelectServer={handleServerSelect}
+            tunnels={tunnels}
+            activeId={activeId}
+            onSelect={handleConfigSelect}
+            onDelete={removeTunnel}
+            onImport={() => setImportOpen(true)}
             onBack={() => setCurrentView('main')}
           />
         );
       case 'settings':
         return (
           <SettingsPanel
-            settings={{ status, currentLocation, ipAddress, connectionSpeed, isAutoConnect, protocol, killSwitch }}
-            onUpdateSettings={updateSettings}
+            isAutoConnect={isAutoConnect}
+            tunnel={activeTunnel}
+            vpnVersion={vpnVersion}
+            onToggleAutoConnect={setAutoConnect}
             onBack={() => setCurrentView('main')}
           />
         );
@@ -79,21 +87,23 @@ const Index = () => {
               <ConnectionLines status={status} />
             </div>
 
-            <StatusCard
-              status={status}
-              ipAddress={ipAddress}
-              currentLocation={currentLocation}
-              connectionSpeed={connectionSpeed}
-            />
+            <StatusCard status={status} tunnel={activeTunnel} rx={rx} tx={tx} error={error} />
+
+            {tunnels.length === 0 && (
+              <Button className="w-full mt-6 flex items-center gap-2" onClick={() => setImportOpen(true)}>
+                <Plus className="w-4 h-4" />
+                Add WireGuard config
+              </Button>
+            )}
 
             <div className="flex gap-4 mt-6 justify-center">
               <Button
                 variant="outline"
-                onClick={() => setCurrentView('servers')}
+                onClick={() => setCurrentView('connections')}
                 className="flex items-center gap-2"
               >
-                <Map className="w-4 h-4" />
-                Servers
+                <List className="w-4 h-4" />
+                Configs
               </Button>
               <Button
                 variant="outline"
@@ -110,7 +120,7 @@ const Index = () => {
   };
 
   return (
-    <div 
+    <div
       className="min-h-screen bg-background flex flex-col relative overflow-hidden"
       style={{
         backgroundImage: `linear-gradient(rgba(34, 34, 45, 0.9), rgba(34, 34, 45, 0.9)), url(${networkBg})`,
@@ -120,10 +130,10 @@ const Index = () => {
       }}
     >
       <div className="flex-1 flex flex-col items-center justify-center p-4 z-10">
-        <div className="w-full max-w-md mx-auto space-y-6">
-          {renderCurrentView()}
-        </div>
+        <div className="w-full max-w-md mx-auto space-y-6">{renderCurrentView()}</div>
       </div>
+
+      <ImportTunnelDialog open={importOpen} onOpenChange={setImportOpen} onSave={addTunnel} />
     </div>
   );
 };

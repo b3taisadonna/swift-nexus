@@ -1,15 +1,26 @@
 import { Card } from '@/components/ui/card';
-import { VPNStatus, ServerLocation } from '@/hooks/useVPN';
-import { MapPin, Wifi, Globe } from 'lucide-react';
+import { VPNStatus } from '@/hooks/useVPN';
+import { type TunnelConfig } from '@/lib/wireguard';
+import { countryByCode } from '@/lib/countries';
+import { MapPin, Wifi, Globe, AlertTriangle, Lock } from 'lucide-react';
 
 interface StatusCardProps {
   status: VPNStatus;
-  ipAddress: string;
-  currentLocation: ServerLocation | null;
-  connectionSpeed: number;
+  tunnel: TunnelConfig | null;
+  rx: number;
+  tx: number;
+  error: string | null;
 }
 
-export const StatusCard = ({ status, ipAddress, currentLocation, connectionSpeed }: StatusCardProps) => {
+const formatBytes = (bytes: number) => {
+  if (bytes <= 0) return '0 MB';
+  const megabytes = bytes / (1024 * 1024);
+  if (megabytes < 1) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (megabytes < 1024) return `${megabytes.toFixed(1)} MB`;
+  return `${(megabytes / 1024).toFixed(2)} GB`;
+};
+
+export const StatusCard = ({ status, tunnel, rx, tx, error }: StatusCardProps) => {
   const getStatusColor = () => {
     switch (status) {
       case 'connected':
@@ -36,33 +47,40 @@ export const StatusCard = ({ status, ipAddress, currentLocation, connectionSpeed
     <Card className="vpn-card w-full max-w-md mx-auto">
       <div className="space-y-4">
         <div className="text-center">
-          <div className={`text-lg font-semibold ${getStatusColor()}`}>
-            {getStatusText()}
-          </div>
+          <div className={`text-lg font-semibold ${getStatusColor()}`}>{getStatusText()}</div>
           {status === 'disconnected' && (
             <div className="text-sm text-muted-foreground mt-1">
-              Your connection is not secure
+              {tunnel ? 'Your connection is not secure' : 'Add a config to start the VPN'}
             </div>
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-3">
-          <div className="flex items-center gap-3">
-            <Globe className="w-5 h-5 text-primary" />
-            <div>
-              <div className="text-sm text-muted-foreground">IP Address</div>
-              <div className="font-mono text-sm">{ipAddress}</div>
-            </div>
+        {error && (
+          <div className="flex items-start gap-2 bg-destructive/10 text-destructive p-3 rounded-lg text-sm">
+            <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <div>{error}</div>
           </div>
+        )}
 
-          {currentLocation && (
+        <div className="grid grid-cols-1 gap-3">
+          {tunnel && (
             <div className="flex items-center gap-3">
               <MapPin className="w-5 h-5 text-primary" />
-              <div>
-                <div className="text-sm text-muted-foreground">Location</div>
-                <div className="text-sm">
-                  {currentLocation.flag} {currentLocation.name}
+              <div className="min-w-0">
+                <div className="text-sm text-muted-foreground">Server</div>
+                <div className="text-sm truncate">
+                  {countryByCode(tunnel.country)?.flag ?? '🌐'} {tunnel.endpoint || tunnel.name}
                 </div>
+              </div>
+            </div>
+          )}
+
+          {tunnel?.address && (
+            <div className="flex items-center gap-3">
+              <Globe className="w-5 h-5 text-primary" />
+              <div>
+                <div className="text-sm text-muted-foreground">Tunnel IP</div>
+                <div className="font-mono text-sm">{tunnel.address}</div>
               </div>
             </div>
           )}
@@ -71,20 +89,29 @@ export const StatusCard = ({ status, ipAddress, currentLocation, connectionSpeed
             <div className="flex items-center gap-3">
               <Wifi className="w-5 h-5 text-primary" />
               <div>
-                <div className="text-sm text-muted-foreground">Speed</div>
-                <div className="text-sm">{connectionSpeed} Mbps</div>
+                <div className="text-sm text-muted-foreground">Traffic</div>
+                <div className="text-sm">
+                  ↓ {formatBytes(rx)} · ↑ {formatBytes(tx)}
+                </div>
               </div>
             </div>
           )}
         </div>
 
-        {status === 'disconnected' && (
-          <div className="bg-muted/50 p-3 rounded-lg">
-            <div className="text-xs text-muted-foreground text-center">
-              🔒 No-logs policy • Your privacy is our priority
-            </div>
+        <div
+          className={`flex items-center justify-center gap-2 p-3 rounded-lg ${
+            status === 'connected' ? 'bg-success/10 text-success' : 'bg-muted/50 text-muted-foreground'
+          }`}
+        >
+          <Lock className="w-4 h-4 flex-shrink-0" />
+          <div className="text-xs text-center">
+            {status === 'connected'
+              ? 'Encrypted with WireGuard • your private key stays on this device'
+              : status === 'connecting'
+                ? 'Starting the encrypted tunnel...'
+                : 'WireGuard encryption • your private key stays on this device'}
           </div>
-        )}
+        </div>
       </div>
     </Card>
   );
